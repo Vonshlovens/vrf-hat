@@ -16,7 +16,15 @@
     <h1>Sign in</h1>
   </header>
 
-  {#if form?.sent}
+  {#if data.pending}
+    <div class="state" role="status">
+      <h3><span class="status" data-tone="warn">pending</span> Waiting for approval</h3>
+      <p>
+        You're signed in as <strong>{data.pending}</strong>. New accounts are approved by hand;
+        you'll get an email when yours is, and can then host and enter raffles.
+      </p>
+    </div>
+  {:else if form?.sent}
     <div class="state" role="status">
       <h3><span class="status" data-tone="ok">sent</span> Check your email</h3>
       <p>Link sent to <strong>{form.sent}</strong>. It works once, for 5 minutes.</p>

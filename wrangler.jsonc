@@ -30,5 +30,7 @@
     "GITHUB_CLIENT_ID": "Ov23ctLLulKJJDB1Ibrm",
     // Used once RESEND_API_KEY is set; until then magic links go to the logs.
     "EMAIL_FROM": "VRF Hat <hat@mail.ericevans.dev>",
+    // New accounts wait for this person's approval (src/routes/signups).
+    "APPROVER_EMAIL": "eric@ericevans.dev",
   },
 }

@@ -24,6 +24,12 @@ export const variables = defineEnvVars({
     description: 'Sender for magic links, e.g. `"VRF Hat <hat@example.com>"`.',
   },
 
+  APPROVER_EMAIL: {
+    schema: optional,
+    description:
+      "Who approves new sign-ups: they're emailed about each one and approve them at /signups. Unset, nobody needs approval.",
+  },
+
   DRAWER_PRIVATE_KEY: {
     schema: (value) => {
       if (value && !/^0x[0-9a-fA-F]{64}$/.test(value))

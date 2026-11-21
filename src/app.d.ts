@@ -10,6 +10,8 @@ declare global {
     interface Locals {
       user?: User;
       session?: Session;
+      /** Signed in, but the approver hasn't approved the account yet. */
+      pendingUser?: User;
     }
     interface Platform {
       /** The Worker's bindings (wrangler.jsonc); absent in `vp dev`. */

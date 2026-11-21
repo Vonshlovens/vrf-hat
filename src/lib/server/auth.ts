@@ -5,7 +5,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { sveltekitCookies } from "better-auth/svelte-kit";
 import { getRequestEvent } from "$app/server";
 import { db } from "./db/index.ts";
-import { sendInvitationEmail, sendMagicLinkEmail } from "./email.ts";
+import { sendInvitationEmail, sendMagicLinkEmail, sendSignupReviewEmail } from "./email.ts";
 
 type ProviderId = "github" | "google" | "discord";
 
@@ -21,10 +21,49 @@ export const enabledProviders = (["github", "google", "discord"] as const).filte
   (p) => Object.keys(provider(p)).length > 0,
 );
 
+/** The approver's own account, once its email is proven. */
+export function isApprover(u: { email: string; emailVerified: boolean } | undefined) {
+  return (
+    !!u &&
+    !!env.APPROVER_EMAIL &&
+    u.emailVerified &&
+    u.email.toLowerCase() === env.APPROVER_EMAIL.toLowerCase()
+  );
+}
+
 export const auth = betterAuth({
   baseURL: env.ORIGIN,
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, { provider: "pg" }),
+  user: {
+    // New accounts wait for the approver (APPROVER_EMAIL) before they count
+    // as signed in; see hooks.server.ts and /signups.
+    additionalFields: {
+      approved: { type: "boolean", required: false, defaultValue: false, input: false },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (u) => ({
+          data: { ...u, approved: !env.APPROVER_EMAIL || isApprover(u) },
+        }),
+        after: async (u) => {
+          if (!env.APPROVER_EMAIL || isApprover(u)) return;
+          try {
+            await sendSignupReviewEmail(env.APPROVER_EMAIL, {
+              name: u.name,
+              email: u.email,
+              url: `${env.ORIGIN}/signups`,
+            });
+          } catch (err) {
+            // The sign-up still stands; it shows on /signups either way.
+            console.error("Couldn't email the approver about a sign-up:", err);
+          }
+        },
+      },
+    },
+  },
   socialProviders: { ...provider("github"), ...provider("google"), ...provider("discord") },
   plugins: [
     magicLink({

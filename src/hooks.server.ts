@@ -27,9 +27,13 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
 
   const session = await auth.api.getSession({ headers: event.request.headers });
 
-  if (session) {
+  if (session?.user.approved) {
     event.locals.session = session.session;
     event.locals.user = session.user;
+  } else if (session) {
+    // Signed in but not yet approved: everywhere else treats them as signed
+    // out, and /login tells them they're waiting.
+    event.locals.pendingUser = session.user;
   }
 
   return svelteKitHandler({ event, resolve, auth, building });

@@ -81,3 +81,23 @@ export async function sendBatch(messages: BatchMessage[], timeoutMs = 10_000) {
     if (!res.ok) throw new Error(`Resend returned ${res.status}: ${await res.text()}`);
   }
 }
+
+export function sendSignupReviewEmail(
+  to: string,
+  signup: { name: string; email: string; url: string },
+) {
+  const name = quoteable(signup.name);
+  return send(
+    to,
+    `New sign-up to approve: ${signup.email}`,
+    `${name ? `${name} (${signup.email})` : signup.email} just signed up for VRF Hat. They can't host or enter raffles until you approve them.\n\nApprove or deny: ${signup.url}`,
+  );
+}
+
+export function sendApprovedEmail(to: string, url: string) {
+  return send(
+    to,
+    "You're approved on VRF Hat",
+    `Your VRF Hat account is approved. You can now host and enter raffles.\n\n${url}`,
+  );
+}

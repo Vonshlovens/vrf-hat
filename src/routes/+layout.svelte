@@ -20,6 +20,13 @@
       {#if data.user}
         <a href="/new" aria-current={page.url.pathname === "/new" ? "page" : undefined}>New raffle</a>
         <a href="/orgs" aria-current={page.url.pathname.startsWith("/orgs") ? "page" : undefined}>Organizations</a>
+        {#if data.approver}
+          <a href="/signups" aria-current={page.url.pathname === "/signups" ? "page" : undefined}>Sign-ups</a>
+        {/if}
+        <form method="POST" action="/logout">
+          <button class="btn ghost small" type="submit">Sign out</button>
+        </form>
+      {:else if data.pending}
         <form method="POST" action="/logout">
           <button class="btn ghost small" type="submit">Sign out</button>
         </form>

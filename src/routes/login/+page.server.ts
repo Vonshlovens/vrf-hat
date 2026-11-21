@@ -53,7 +53,7 @@ function safeNext(value: FormDataEntryValue | string | null): string {
 export const load: PageServerLoad = ({ locals, url }) => {
   const next = safeNext(url.searchParams.get("next"));
   if (locals.user) redirect(303, next);
-  return { providers: enabledProviders, next };
+  return { providers: enabledProviders, next, pending: locals.pendingUser?.email ?? null };
 };
 
 export const actions: Actions = {
