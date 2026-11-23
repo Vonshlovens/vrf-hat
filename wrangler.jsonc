@@ -14,6 +14,9 @@
   "routes": [{ "pattern": "vrf-hat.ericevans.dev", "custom_domain": true }],
   // Starts scheduled draws and collects results from Chainlink.
   "triggers": { "crons": ["* * * * *"] },
+  // When the cron next needs to check Postgres (src/lib/cron-wake.js), so Neon
+  // can sleep between draws. No ID: `wrangler deploy` creates the namespace.
+  "kv_namespaces": [{ "binding": "CRON_STATE" }],
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true },

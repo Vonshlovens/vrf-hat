@@ -1,6 +1,8 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { toHex, type Hex } from "viem";
 import { PUBLIC_CHAIN_ID, PUBLIC_RAFFLE_CONTRACT } from "$app/env/public";
+import { env } from "cloudflare:workers";
+import { WAKE_KEY } from "#lib/cron-wake.js";
 import { chainInfo } from "#lib/chain/chains.ts";
 import {
   commitmentRoot,
@@ -96,6 +98,7 @@ export async function createRaffle(
     .insert(raffle)
     .values({ ...input, hostId, organizationId, slug: newSlug() })
     .returning();
+  if (row.nextDrawAt) await wakeCron();
   return row;
 }
 
@@ -444,6 +447,7 @@ export async function startDraw(r: Raffle, opts: { byHand?: boolean } = {}): Pro
     .where(and(eq(raffle.id, r.id), eq(raffle.status, "open")))
     .returning();
   if (!locked) throw new RaffleError("A draw is already under way, or this raffle has finished.");
+  await wakeCron();
 
   let drawId: string | undefined;
   try {
@@ -530,6 +534,8 @@ async function abandonRound(raffleId: string, drawId: string | undefined) {
     .update(raffle)
     .set({ status: "open" })
     .where(and(eq(raffle.id, raffleId), eq(raffle.status, "requested")));
+  // Its slot may still be due.
+  await wakeCron();
 }
 
 /** Once a scheduled time has passed, moves the schedule on to its next slot. */
@@ -697,7 +703,34 @@ export async function runDue(maxPending = 10, maxDue = 3) {
       console.error(`tick failed for raffle ${r.slug}`, err);
     }
   }
-  return { pending: pending.length, due: due.length, failed };
+  return { pending: pending.length, due: due.length, failed, wakeAt: await nextWakeAt() };
+}
+
+/**
+ * When the cron next has work: 0 while a draw waits on Chainlink, else the
+ * earliest scheduled draw, or null for none. cloudflare/worker.js skips
+ * Postgres until then.
+ */
+async function nextWakeAt() {
+  const [{ pending, next }] = await db
+    .select({
+      pending: sql<number>`count(*) filter (where ${raffle.status} = 'requested')`.mapWith(Number),
+      next: sql<Date | null>`min(${raffle.nextDrawAt}) filter (where ${raffle.status} = 'open' and ${raffle.recurring})`.mapWith(
+        raffle.nextDrawAt,
+      ),
+    })
+    .from(raffle);
+  return pending > 0 ? 0 : (next?.getTime() ?? null);
+}
+
+/**
+ * Makes the next cron run check Postgres. Called after any change that can
+ * bring the next draw or a Chainlink wait forward; changes that only push it
+ * later don't need it.
+ */
+async function wakeCron() {
+  // A failure costs latency, not correctness: the cron still checks within MAX_SLEEP_MS.
+  await env.CRON_STATE?.delete(WAKE_KEY).catch((err) => console.error("wakeCron", err));
 }
 
 export type ScheduleSettings = Pick<
@@ -718,6 +751,7 @@ export async function setSchedule(r: Raffle, schedule: ScheduleSettings & PickSe
   if (!r.recurring) throw new RaffleError("This raffle has a single draw.");
   if (r.status === "drawn") throw new RaffleError("This raffle has finished.");
   await db.update(raffle).set(schedule).where(eq(raffle.id, r.id));
+  await wakeCron();
 }
 
 /** Finishes a repeating raffle early. Rounds already drawn stand. */
