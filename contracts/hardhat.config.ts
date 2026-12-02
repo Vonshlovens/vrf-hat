@@ -28,7 +28,10 @@ export default defineConfig({
       chainType: "op",
       url: process.env.BASE_SEPOLIA_RPC_URL ?? "https://sepolia.base.org",
       // The drawer key deploys; ownership is then handed to OWNER_ADDRESS.
-      accounts: [configVariable("DRAWER_PRIVATE_KEY")],
+      // DEPLOY_SIM deploys the simulation contract with its own drawer key.
+      accounts: [
+        configVariable(process.env.DEPLOY_SIM ? "SIM_DRAWER_PRIVATE_KEY" : "DRAWER_PRIVATE_KEY"),
+      ],
     },
     base: {
       type: "http",

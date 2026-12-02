@@ -53,6 +53,16 @@ export function raffleKeyPreimage(raffleId: string, round = 1, mode: DrawMode = 
 }
 
 /**
+ * On-chain key for one round of a simulation. Its text starts with
+ * "vrf-hat:sim:" where a real key's starts with "vrf-hat:raffle:", and it
+ * names the simulation, so a simulated round can never hold a key a real
+ * round will need, even on the same contract.
+ */
+export function simulationKey(simulationId: string, round: number, mode: DrawMode): Hex {
+  return keccak256(toBytes(`vrf-hat:sim:${simulationId}:${mode}:${round}`));
+}
+
+/**
  * leaf = keccak256(keccak256(abi.encode(uint32 index, bytes16 ticket, string label)))
  *
  * Double hashing keeps a leaf from ever being mistaken for an inner node

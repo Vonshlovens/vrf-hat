@@ -14,6 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Calendar } from "../../draw/calendar.ts";
+import type { RoundRules } from "../../draw/rounds.ts";
 import { organization, user } from "./auth.schema.ts";
 
 export * from "./auth.schema.ts";
@@ -205,7 +206,87 @@ export const resultRecipient = pgTable(
   (t) => [primaryKey({ columns: [t.raffleId, t.email] })],
 );
 
+/**
+ * A host's throwaway branch off a raffle as it stood when the simulation was
+ * started. It copies the hat and the rules and draws on the simulation
+ * contract (SIM_RAFFLE_CONTRACT). Nothing here is ever read by, or written
+ * from, the real raffle's draws; deleting it deletes only its own rows.
+ */
+export const simulation = pgTable(
+  "simulation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    raffleId: uuid("raffle_id")
+      .notNull()
+      .references(() => raffle.id, { onDelete: "cascade" }),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Same meanings as the raffle's status, for this branch. */
+    status: raffleStatus("status").notNull().default("open"),
+    /** The raffle's round rules when the branch was made. */
+    rules: jsonb("rules").$type<RoundRules>().notNull(),
+    /** Real rounds already drawn when the branch was made. */
+    roundsBefore: integer("rounds_before").notNull(),
+    /** Tickets the real rounds had pulled (spread `win` raffles only). */
+    pulledBefore: integer("pulled_before").notNull(),
+    /** Calendar draws still planned after the branch was made. Null: no calendar. */
+    plannedDraws: integer("planned_draws"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("simulation_raffle_idx").on(t.raffleId)],
+);
+
+/**
+ * The hat a simulation started from, in arrival order. Never changes: what a
+ * simulated round pulls is worked out from `simulation_round.pulled`.
+ */
+export const simulationEntry = pgTable(
+  "simulation_entry",
+  {
+    simulationId: uuid("simulation_id")
+      .notNull()
+      .references(() => simulation.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    label: text("label").notNull(),
+    ticket: text("ticket").notNull(),
+    count: integer("count").notNull(),
+    /** Tickets the real rounds had pulled from this entry. */
+    pickedBefore: integer("picked_before").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.simulationId, t.position] })],
+);
+
+/** One simulated round: a sealed list, one VRF request on the simulation contract, one word. */
+export const simulationRound = pgTable(
+  "simulation_round",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    simulationId: uuid("simulation_id")
+      .notNull()
+      .references(() => simulation.id, { onDelete: "cascade" }),
+    /** 1-based within the simulation. */
+    round: integer("round").notNull(),
+    raffleKey: text("raffle_key").notNull(),
+    pickCount: integer("pick_count").notNull(),
+    /** The sealed list: for each slot, the `simulation_entry` position holding it. */
+    slots: jsonb("slots").$type<number[]>().notNull(),
+    entrantsRoot: text("entrants_root"),
+    requestTx: text("request_tx"),
+    requestId: text("request_id"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }),
+    randomWord: text("random_word"),
+    /** Slot positions pulled, in pull order. */
+    pulled: jsonb("pulled").$type<number[]>(),
+    drawnAt: timestamp("drawn_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("simulation_round_uniq").on(t.simulationId, t.round)],
+);
+
 export type Raffle = typeof raffle.$inferSelect;
+export type Simulation = typeof simulation.$inferSelect;
+export type SimulationRound = typeof simulationRound.$inferSelect;
 export type Entry = typeof entry.$inferSelect;
 export type Draw = typeof draw.$inferSelect;
 export type DrawSlot = typeof drawSlot.$inferSelect;

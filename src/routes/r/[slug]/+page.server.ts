@@ -28,6 +28,7 @@ import {
   ticketsLeft,
 } from "#lib/server/raffles.ts";
 import { orgName, visibleRaffle } from "#lib/server/orgs.ts";
+import { listSimulations, simulationsEnabled, startSimulation } from "#lib/server/simulations.ts";
 import { parsePicks, parseSchedule } from "#lib/server/settings.ts";
 import {
   RecipientError,
@@ -161,6 +162,16 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     limits: { perName: MAX_TICKETS_PER_NAME, total: MAX_TICKETS, names: MAX_NAMES_PER_ADD },
     /** Host only: who gets emailed after each round. Holds addresses, so never for anyone else. */
     resultEmails: userId === raffle.hostId ? await hostEmailSettings(raffle) : null,
+    /** Host only: practice branches off this raffle. Null when simulations are off. */
+    simulations:
+      userId === raffle.hostId && simulationsEnabled()
+        ? (await listSimulations(raffle.id)).map((s) => ({
+            id: s.id,
+            status: s.status,
+            when: formatWhen(s.createdAt, tz),
+            fromRound: s.roundsBefore,
+          }))
+        : null,
   };
 };
 
@@ -309,6 +320,17 @@ export const actions: Actions = {
       emailMembers: form.get("emailMembers") === "on",
     });
     return { emailsSaved: true };
+  },
+
+  simulate: async ({ params, locals }) => {
+    const raffle = await hostRaffle(params.slug, locals.user?.id);
+    let id: string;
+    try {
+      id = (await startSimulation(raffle, locals.user!.id)).id;
+    } catch (err) {
+      return handle(err);
+    }
+    redirect(303, `/r/${params.slug}/simulate/${id}`);
   },
 
   end: async ({ params, locals }) => {

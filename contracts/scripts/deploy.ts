@@ -7,6 +7,12 @@
 // the contract unless OWNER_ADDRESS is set, in which case that wallet must
 // accept ownership on the app's /admin page.
 // Writes deployments/<chainId>.json and updates ../.env.
+//
+// With DEPLOY_SIM=1 it deploys the simulation contract instead: the same
+// RaffleDraw, drawn on by SIM_DRAWER_PRIVATE_KEY (Hardhat account #1 locally)
+// and paid for by its own subscription (SIM_VRF_SUBSCRIPTION_ID, or a new one),
+// so simulated draws share nothing with real ones. Writes
+// deployments/<chainId>.sim.json and SIM_RAFFLE_CONTRACT.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { network } from "hardhat";
 import { formatEther, parseAbi, parseEther, parseEventLogs, type Address, type Hex } from "viem";
@@ -14,7 +20,9 @@ import { formatEther, parseAbi, parseEther, parseEventLogs, type Address, type H
 const { viem, networkName } = await network.create();
 const publicClient = await viem.getPublicClient();
 const chainId = await publicClient.getChainId();
-const [deployer] = await viem.getWalletClients();
+const SIM = Boolean(process.env.DEPLOY_SIM);
+// Locally every account is unlocked; the simulation drawer is account #1.
+const deployer = (await viem.getWalletClients())[SIM && networkName === "localhost" ? 1 : 0];
 const me = deployer.account.address;
 
 type VrfConfig = {
@@ -66,11 +74,15 @@ async function send(hash: Hex) {
 }
 
 async function localVrf(): Promise<VrfConfig> {
-  const mock = await viem.deployContract("VRFCoordinatorV2_5Mock", [
-    100000000000000000n, // base fee (0.1 LINK)
-    1000000000n, // gas price
-    4000000000000000n, // wei per unit LINK
-  ]);
+  const mock = await viem.deployContract(
+    "VRFCoordinatorV2_5Mock",
+    [
+      100000000000000000n, // base fee (0.1 LINK)
+      1000000000n, // gas price
+      4000000000000000n, // wei per unit LINK
+    ],
+    { client: { wallet: deployer } },
+  );
   const receipt = await send(await mock.write.createSubscription());
   const [created] = parseEventLogs({
     abi: mock.abi,
@@ -107,7 +119,11 @@ async function baseSepoliaVrf(): Promise<VrfConfig> {
   const payWith = process.env.VRF_PAY_WITH || (link >= LINK_TARGET ? "link" : "eth");
   const nativePayment = payWith === "eth";
 
-  let subId = process.env.VRF_SUBSCRIPTION_ID ? BigInt(process.env.VRF_SUBSCRIPTION_ID) : null;
+  const givenSub = SIM ? process.env.SIM_VRF_SUBSCRIPTION_ID : process.env.VRF_SUBSCRIPTION_ID;
+  let subId = givenSub ? BigInt(givenSub) : null;
+  if (SIM && subId !== null && subId === BigInt(process.env.VRF_SUBSCRIPTION_ID || -1)) {
+    fail("SIM_VRF_SUBSCRIPTION_ID must differ from VRF_SUBSCRIPTION_ID");
+  }
   if (subId === null) {
     const needed = nativePayment ? NATIVE_TARGET + GAS_RESERVE : GAS_RESERVE;
     if (eth < needed) {
@@ -190,17 +206,23 @@ const vrf =
       : null;
 if (!vrf) fail(`No VRF config for network "${networkName}"`);
 
-console.log(`Deploying RaffleDraw to ${networkName} (chain ${chainId})...`);
-const raffle = await viem.deployContract("RaffleDraw", [
-  vrf.coordinator,
-  vrf.subscriptionId,
-  vrf.keyHash,
-  vrf.requestConfirmations,
-  vrf.callbackGasLimit,
-  vrf.nativePayment,
-  me, // drawer
-  proposedOwner,
-]);
+console.log(
+  `Deploying ${SIM ? "the simulation " : ""}RaffleDraw to ${networkName} (chain ${chainId})...`,
+);
+const raffle = await viem.deployContract(
+  "RaffleDraw",
+  [
+    vrf.coordinator,
+    vrf.subscriptionId,
+    vrf.keyHash,
+    vrf.requestConfirmations,
+    vrf.callbackGasLimit,
+    vrf.nativePayment,
+    me, // drawer
+    proposedOwner,
+  ],
+  { client: { wallet: deployer } },
+);
 const deployBlock = await publicClient.getBlockNumber();
 
 if (vrf.ownsSubscription) {
@@ -229,7 +251,10 @@ const deployment = {
   nativePayment: vrf.nativePayment,
 };
 await mkdir("deployments", { recursive: true });
-await writeFile(`deployments/${chainId}.json`, JSON.stringify(deployment, null, 2) + "\n");
+await writeFile(
+  `deployments/${chainId}${SIM ? ".sim" : ""}.json`,
+  JSON.stringify(deployment, null, 2) + "\n",
+);
 console.log(JSON.stringify(deployment, null, 2));
 
 if (networkName !== "localhost") {
@@ -241,11 +266,18 @@ if (networkName !== "localhost") {
     const re = new RegExp(`^${key}=.*$`, "m");
     env = re.test(env) ? env.replace(re, line) : `${env.trimEnd()}\n${line}\n`;
   };
-  set("PUBLIC_CHAIN_ID", String(chainId));
-  set("PUBLIC_RAFFLE_CONTRACT", raffle.address);
-  set("VRF_SUBSCRIPTION_ID", vrf.subscriptionId.toString());
+  if (SIM) {
+    set("SIM_RAFFLE_CONTRACT", raffle.address);
+    set("SIM_VRF_SUBSCRIPTION_ID", vrf.subscriptionId.toString());
+  } else {
+    set("PUBLIC_CHAIN_ID", String(chainId));
+    set("PUBLIC_RAFFLE_CONTRACT", raffle.address);
+    set("VRF_SUBSCRIPTION_ID", vrf.subscriptionId.toString());
+  }
   await writeFile(envPath, env);
-  console.log(`\nUpdated .env: PUBLIC_RAFFLE_CONTRACT=${raffle.address}`);
+  console.log(
+    `\nUpdated .env: ${SIM ? "SIM_RAFFLE_CONTRACT" : "PUBLIC_RAFFLE_CONTRACT"}=${raffle.address}`,
+  );
 
   if (!vrf.ownsSubscription) {
     console.log(
@@ -255,6 +287,10 @@ if (networkName !== "localhost") {
   if (!/^0x0{40}$/.test(proposedOwner)) {
     console.log(`Next: accept ownership with ${proposedOwner} on the app's /admin page`);
   }
+} else if (SIM) {
+  console.log(
+    `\nApp env:\nSIM_RAFFLE_CONTRACT=${raffle.address}\nSIM_DRAWER_PRIVATE_KEY=<Hardhat account #1's key>`,
+  );
 } else {
   console.log(`\nApp env:\nPUBLIC_CHAIN_ID=${chainId}\nPUBLIC_RAFFLE_CONTRACT=${raffle.address}`);
 }

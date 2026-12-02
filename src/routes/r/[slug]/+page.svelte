@@ -428,6 +428,35 @@
     </div>
   {/if}
 
+  {#if data.simulations}
+    <section class="block host" aria-labelledby="sim-head">
+      <h2 class="h3 label" id="sim-head">Simulations</h2>
+      <form method="POST" action="?/simulate" use:enhance>
+        <div class="btn-row">
+          <button class="btn">Simulate from here</button>
+          <span class="hint">
+            A practice run on a separate contract, starting from the hat as it is now. It never changes this raffle.
+          </span>
+        </div>
+      </form>
+      {#if data.simulations.length}
+        <ul class="sims">
+          {#each data.simulations as s (s.id)}
+            <li>
+              <a href="/r/{raffle.slug}/simulate/{s.id}">From {s.fromRound ? `after round ${s.fromRound}` : "the start"}</a>
+              <span class="meta">{s.when}</span>
+              {#if s.status !== "open"}
+                <span class="status" data-tone={s.status === "drawn" ? "ok" : "run"}>
+                  {s.status === "drawn" ? "finished" : "drawing"}
+                </span>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/if}
+
   {#if data.resultEmails && raffle.status !== "drawn"}
     <div class="block host">
       <ResultEmails settings={data.resultEmails} org={data.org} error={form?.emailError} saved={form?.emailsSaved} />
@@ -548,6 +577,17 @@
   }
   .label {
     margin-bottom: var(--s-2);
+  }
+  .sims {
+    list-style: none;
+    padding: 0;
+    margin-top: var(--s-2);
+  }
+  .sims li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) 1.5ch;
+    align-items: baseline;
   }
 
   .tickets {

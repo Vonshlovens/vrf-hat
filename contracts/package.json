@@ -8,6 +8,8 @@
     "node": "hardhat node",
     "deploy:local": "hardhat run scripts/deploy.ts --network localhost",
     "deploy:base-sepolia": "hardhat run scripts/deploy.ts --network baseSepolia",
+    "deploy:sim:local": "DEPLOY_SIM=1 hardhat run scripts/deploy.ts --network localhost",
+    "deploy:sim:base-sepolia": "DEPLOY_SIM=1 hardhat run scripts/deploy.ts --network baseSepolia",
     "export-abi": "hardhat build && node scripts/export-abi.ts"
   },
   "devDependencies": {

@@ -30,6 +30,9 @@
     "ORIGIN": "https://vrf-hat.ericevans.dev",
     "PUBLIC_CHAIN_ID": "84532",
     "PUBLIC_RAFFLE_CONTRACT": "0x9f64ac57f76fe348e8c240478769b89986e4dbf8",
+    // Simulations draw here (contracts/deployments/84532.sim.json). Its drawer
+    // key is the SIM_DRAWER_PRIVATE_KEY secret; without it simulations are off.
+    "SIM_RAFFLE_CONTRACT": "0x168cfca7a890e5f8e6f55f7efcb6bfc4a7bbe541",
     "GITHUB_CLIENT_ID": "Ov23ctLLulKJJDB1Ibrm",
     // Used once RESEND_API_KEY is set; until then magic links go to the logs.
     "EMAIL_FROM": "VRF Hat <hat@mail.ericevans.dev>",

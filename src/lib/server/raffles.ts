@@ -18,6 +18,7 @@ import {
   removesPicked,
   type Hat,
   type PlanContext,
+  type RoundRules,
 } from "#lib/draw/rounds.ts";
 import { nextAfter } from "#lib/draw/schedule.ts";
 import {
@@ -55,7 +56,7 @@ export const MAX_TICKETS_PER_NAME = 1_000;
 /** Most names one "Add names" or import adds; each is its own write. */
 export const MAX_NAMES_PER_ADD = 500;
 /** A round whose request never left the server is dropped after this long. */
-const ABANDONED_AFTER_MS = 10 * 60_000;
+export const ABANDONED_AFTER_MS = 10 * 60_000;
 
 const SLUG_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
 
@@ -403,7 +404,7 @@ export async function listRounds(r: Raffle) {
   return draws.map((d) => ({ draw: d, pulled: pulled.filter((p) => p.drawId === d.id) }));
 }
 
-function cantDrawReason(r: Raffle, hat: Hat, ctx: PlanContext) {
+export function cantDrawReason(r: RoundRules, hat: Hat, ctx: PlanContext) {
   if (r.pickPlan === "spread" && ctx.draws) {
     if (r.mode === "win" && ctx.pulled >= (r.pickTotal ?? 0)) return "Every winner has been drawn.";
     if (hat.tickets > 0 && (r.mode === "win" || hat.tickets > r.keepCount)) {

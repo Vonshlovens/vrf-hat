@@ -57,6 +57,27 @@ count. The meaning lives in the key.
   its draw comes due does the same, which is what drives schedules under `pnpm dev`. Missed slots
   are skipped, not caught up.
 
+### Simulations
+
+The host can press **Simulate from here** on a raffle to branch off it as it stands: the hat (with
+what earlier rounds pulled) and the round rules are copied into `simulation*` tables, and the host
+draws simulated rounds on that copy. Each simulated round runs the real machinery: the list is
+sealed, its root is committed by `requestDraw` in the same transaction that asks Chainlink VRF for
+a word, and `pickWinners` picks.
+
+A simulation can't change the real raffle. It reads the raffle once, when it starts, and writes
+only its own rows. Its requests go to a **second RaffleDraw deployment** (`SIM_RAFFLE_CONTRACT`),
+signed by a **second drawer key** (`SIM_DRAWER_PRIVATE_KEY`) and paid by a **second VRF
+subscription**, so it never shares a nonce, a subscription balance or contract storage with real
+draws. Simulations stay off unless both are set and differ from the live ones, and before every
+simulated request the server checks on-chain that the two contracts have different drawers and
+subscriptions. Simulated keys hash `vrf-hat:sim:<simulation id>:<mode>:<round>`, so they can never
+equal a real round's key. The cron, result emails and verify pages ignore simulations.
+
+Deploy the simulation contract with `pnpm -C contracts deploy:sim:local` (Hardhat account #1 is
+its drawer) or `deploy:sim:base-sepolia` (set `SIM_DRAWER_PRIVATE_KEY` to a fresh, funded key
+first; with `SIM_VRF_SUBSCRIPTION_ID` empty it creates and funds its own subscription).
+
 **What this does not prove:** that the entries are real people. The host can add any names before
 drawing. What it does prove is that the list was fixed before the random number existed, and that
 nobody chose the number.

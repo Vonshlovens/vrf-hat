@@ -39,6 +39,20 @@ export const variables = defineEnvVars({
     description:
       "Key that owns RaffleDraw and pays gas for draw requests. Without it, draws are disabled.",
   },
+  SIM_DRAWER_PRIVATE_KEY: {
+    schema: (value) => {
+      if (value && !/^0x[0-9a-fA-F]{64}$/.test(value))
+        throw new Error("expected a 0x-prefixed 32-byte hex key");
+      return value as `0x${string}` | undefined;
+    },
+    description:
+      "Drawer key of the simulation contract. Must differ from DRAWER_PRIVATE_KEY. Without it, simulations are disabled.",
+  },
+  SIM_RAFFLE_CONTRACT: {
+    schema: (value) => (value || undefined) as `0x${string}` | undefined,
+    description:
+      "A second RaffleDraw deployment, with its own VRF subscription, that simulated draws run on.",
+  },
   RPC_URL: {
     schema: optional,
     description: "Server RPC endpoint. Defaults to the chain's public RPC.",
