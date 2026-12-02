@@ -3,7 +3,7 @@ import { describeCalendar } from "#lib/draw/calendar.ts";
 import { formatDay, formatTime, planRows } from "#lib/draw/plan.ts";
 import { picksFor } from "#lib/draw/rounds.ts";
 import { formatWhen, toLocalDateTime } from "#lib/draw/schedule.ts";
-import { drawsEnabled } from "#lib/server/chain.ts";
+import { chainErrorText, drawsEnabled } from "#lib/server/chain.ts";
 import { MAX_IMPORT_CHARS, type Columns } from "#lib/import/table.ts";
 import { text } from "#lib/server/form.ts";
 import {
@@ -265,7 +265,7 @@ export const actions: Actions = {
       await startDraw(raffle, { byHand: true });
     } catch (err) {
       if (err instanceof RaffleError) return handle(err);
-      console.error("startDraw failed", err);
+      console.error(`startDraw failed: ${chainErrorText(err)}`, err);
       return fail(502, {
         error: "The draw request didn't reach the blockchain. Nothing was recorded; try again.",
       });

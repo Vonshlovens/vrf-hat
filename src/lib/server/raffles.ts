@@ -42,7 +42,13 @@ import {
   type Entry,
   type Raffle,
 } from "./db/schema.ts";
-import { drawsEnabled, fulfillWithMock, readDraw, sendDrawRequest } from "./chain.ts";
+import {
+  chainErrorText,
+  drawsEnabled,
+  fulfillWithMock,
+  readDraw,
+  sendDrawRequest,
+} from "./chain.ts";
 import { afterRoundDrawn } from "./result-emails.ts";
 
 /** Something the person can fix; the message is shown to them. */
@@ -701,7 +707,7 @@ export async function runDue(maxPending = 10, maxDue = 3) {
       await tick(r);
     } catch (err) {
       failed++;
-      console.error(`tick failed for raffle ${r.slug}`, err);
+      console.error(`tick failed for raffle ${r.slug}: ${chainErrorText(err)}`, err);
     }
   }
   return { pending: pending.length, due: due.length, failed, wakeAt: await nextWakeAt() };

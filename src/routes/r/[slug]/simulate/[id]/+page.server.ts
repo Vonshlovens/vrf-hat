@@ -1,6 +1,7 @@
 import { error, fail, redirect } from "@sveltejs/kit";
 import { PUBLIC_CHAIN_ID } from "$app/env/public";
 import { explorerLink } from "#lib/chain/chains.ts";
+import { chainErrorText } from "#lib/server/chain.ts";
 import { formatWhen } from "#lib/draw/schedule.ts";
 import { simTicketsLeft } from "#lib/draw/simulate.ts";
 import { visibleRaffle } from "#lib/server/orgs.ts";
@@ -83,9 +84,10 @@ export const actions: Actions = {
       await drawSimulationRound(sim);
     } catch (err) {
       if (err instanceof RaffleError) return fail(400, { error: err.message });
-      console.error("drawSimulationRound failed", err);
+      const reason = chainErrorText(err);
+      console.error(`drawSimulationRound failed: ${reason}`, err);
       return fail(502, {
-        error: "The simulated round didn't reach the blockchain. Nothing was recorded; try again.",
+        error: `The simulated round didn't reach the blockchain (${reason}). Nothing was recorded; try again.`,
       });
     }
   },

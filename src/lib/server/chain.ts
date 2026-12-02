@@ -1,5 +1,6 @@
 // Server-side chain access: the only place that holds the drawer keys.
 import {
+  BaseError,
   createPublicClient,
   createWalletClient,
   http,
@@ -31,6 +32,18 @@ const mockCoordinatorAbi = parseAbi([
  * with a real draw.
  */
 export type Target = { address: Address; key: Hex };
+
+/**
+ * Why a chain call failed, in one line: viem's summary plus the node's own
+ * reason (an RPC error, a rate limit, a revert). Workers logs keep only an
+ * Error's stack, which leaves both out.
+ */
+export function chainErrorText(err: unknown): string {
+  if (!(err instanceof BaseError)) return err instanceof Error ? err.message : String(err);
+  const root = err.walk();
+  const reason = root instanceof BaseError ? root.details || root.shortMessage : root?.message;
+  return [err.shortMessage.split("\n")[0].replace(/\.$/, ""), reason].filter(Boolean).join(": ");
+}
 
 export function drawsEnabled(): boolean {
   return Boolean(DRAWER_PRIVATE_KEY && PUBLIC_RAFFLE_CONTRACT);
